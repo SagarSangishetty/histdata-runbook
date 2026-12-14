@@ -1,0 +1,114 @@
+DAY 9 - QUERY APPLICATION AND KUBERNETES METRICS
+
+We use PromQL in the Prometheus query screen or Grafana Explore.
+
+These are example queries for namespace histdata. Practical verification is pending until monitoring is installed.
+1. POD AVAILABILITY
+Question:
+Which pods are ready to serve traffic?
+kube_pod_status_ready{namespace="histdata", condition="true"}
+
+Result per pod:
+1 = Ready.
+0 = Not ready.
+
+Readiness does not prove every application feature works.
+2. CONTAINER RESTARTS
+Question:
+Which pods have restarted containers during the last 15 minutes?
+sum by (pod) (
+  increase(kube_pod_container_status_restarts_total{namespace="histdata"}[15m])
+)
+
+Repeated restarts suggest checking previous container logs, probe failures and OOMKilled status. These readiness and restart metrics come from kube-state-metrics. GitHub
+3. CPU USAGE
+Question:
+How much CPU is each pod using?
+sum by (pod) (
+  rate(container_cpu_usage_seconds_total{
+    namespace="histdata",
+    container!="",
+    container!="POD"
+  }[5m])
+)
+
+Result is CPU cores:
+0.25 = 250m.
+1 = One CPU core.
+
+This is usage, not the configured CPU request or limit.
+4. MEMORY USAGE
+Question:
+What is each pod's memory working set in MiB?
+sum by (pod) (
+  container_memory_working_set_bytes{
+    namespace="histdata",
+    container!="",
+    container!="POD"
+  }
+) / 1024 / 1024
+
+Example:
+400 = Approximately 400 MiB.
+
+CPU and memory metrics above normally come from kubelet/cAdvisor scraping.
+
+APPLICATION METRICS REQUIRE EXTRA SETUP
+
+Request rate, errors and latency require the application to expose metrics and Prometheus to scrape them.
+
+For our Spring Boot application, typical setup is Micrometer's Prometheus registry and /actuator/prometheus.
+
+The following examples assume:
+- Job label: histdata-app.
+- Metric family: http_server_requests_seconds.
+- Histogram buckets enabled for latency.
+We must verify the actual metric names and labels when implementing.
+5. REQUEST RATE
+Question:
+How many HTTP requests per second is the application handling?
+sum(
+  rate(http_server_requests_seconds_count{job="histdata-app"}[5m])
+)
+
+Example:
+20 = Average of 20 requests per second over the last five minutes.
+6. SERVER ERROR RATE
+Question:
+How many HTTP 5xx responses per second are occurring?
+sum(
+  rate(http_server_requests_seconds_count{
+    job="histdata-app",
+    status=~"5.."
+  }[5m])
+)
+
+Example:
+2 = Two server-error responses per second.
+
+For error percentage:
+5xx request rate / Total request rate x 100.
+
+Check 4xx responses separately; they often represent client-side failures.
+7. P95 LATENCY
+Question:
+Approximately how quickly do 95% of requests complete?
+histogram_quantile(
+  0.95,
+  sum by (le) (
+    rate(http_server_requests_seconds_bucket{job="histdata-app"}[5m])
+  )
+)
+
+Example:
+0.8 = Approximately 95% of requests completed within 0.8 seconds.
+
+Histogram buckets must be exposed and scraped for this query to work. Prometheus
+
+INTERVIEW ANSWER
+
+“I check pod readiness and restarts for stability, CPU and memory for resource consumption, and request rate, error rate and p95 latency for application performance. Kubernetes metrics come from cluster components, while HTTP metrics require application instrumentation.”
+
+IMPORTANT
+
+“No data” does not mean zero usage or no errors. It can mean the target is not being scraped, the metric is unavailable, or the labels do not match.
