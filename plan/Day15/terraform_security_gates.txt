@@ -1,0 +1,37 @@
+1. Formatting check
+   Fails when files need formatting.
+   It only checks; it does not fix them.
+   Run terraform fmt -recursive locally, then commit the changes.
+2. Initialize
+   Installs the required modules and providers without connecting to the remote-state backend.
+   Can fail because of download problems or dependency-lock-file inconsistencies.
+   -lockfile=readonly prevents it from modifying the provider lock file.
+3. Validate
+   Checks configuration syntax, argument types and references.
+   Fails if the configuration is invalid.
+
+4. TFLINT - CHECKS FOR POTENTIAL CODE ISSUES
+Terraform validate checks whether the configuration is valid.
+
+TFLint adds checks for issues such as:
+- Unused variables.
+- Deprecated Terraform syntax.
+- Invalid AWS instance types, with the AWS ruleset enabled.
+The checks depend on which rules and plugins we configure.
+
+5. SECURITY SCANNER - CHECKS FOR UNSAFE CONFIGURATION
+Choose one: Checkov or Trivy configuration scanning.
+
+It checks Terraform against security rules, for example:
+- SSH allowed from anywhere.
+- RDS configured for public access.
+- Storage encryption disabled.
+- IAM permissions that are too broad.
+A finding needs assessment: some configurations may be intentional, while others must be fixed.
+
+WHERE THEY FIT
+
+Our pipeline becomes:
+
+Formatting -> Initialize -> Validate -> TFLint -> Security scan -> Plan -> Review -> Apply
+   
